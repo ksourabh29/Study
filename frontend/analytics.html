@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Analytics – Study Planner</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+<header>
+  <div class="brand">Study Planner <span>| 24CB430 – Software Design with UML</span></div>
+  <nav>
+    <a href="index.html">Home</a>
+    <a href="student.html">Student</a>
+    <a href="subjects.html">Subjects</a>
+    <a href="generator.html">Generate Plan</a>
+    <a href="roadmap.html">Roadmap</a>
+    <a href="progress.html">Progress</a>
+    <a href="analytics.html">Analytics</a>
+  </nav>
+</header>
+
+<main>
+  <h1>Analytics</h1>
+  <p class="subtitle">Overview of your study progress and statistics.</p>
+
+  <div id="warnNoRoadmap" class="alert alert-warn" style="display:none;">
+    No roadmap generated yet. Go to <a href="generator.html">Generate Plan</a> first.
+  </div>
+
+  <!-- Summary stat cards -->
+  <div class="stats-grid" id="statsGrid" style="display:none;"></div>
+
+  <!-- Overall progress bar -->
+  <div class="card" id="overallCard" style="display:none;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+      <span style="font-size:0.875rem;font-weight:500;color:#374151;">Overall Progress</span>
+      <span id="overallPct" style="font-size:0.875rem;font-weight:700;color:#1a56db;">0%</span>
+    </div>
+    <div class="progress-wrap"><div class="progress-fill" id="overallFill" style="width:0%"></div></div>
+  </div>
+
+  <!-- Subject-wise progress -->
+  <div class="card" id="subjectCard" style="display:none;">
+    <h2>Subject-wise Progress</h2>
+    <div id="subjectBars"></div>
+  </div>
+
+  <!-- Details table -->
+  <div class="table-wrapper" id="detailsTable" style="display:none;">
+    <div class="table-header">Study Plan Details</div>
+    <table><tbody id="detailsBody"></tbody></table>
+  </div>
+</main>
+
+<footer>Study Planner — 24CB430 Software Design with UML</footer>
+<script src="js/api.js"></script>
+<script>
+  markActiveNav();
+
+  async function load() {
+    const state = await getState();
+    if (!state.roadmap) {
+      document.getElementById("warnNoRoadmap").style.display = "block";
+      return;
+    }
+
+    const r = state.roadmap;
+    const chapters = r.items.filter(i => !i.isRevision);
+    const done  = chapters.filter(i => i.status === "Completed").length;
+    const total = chapters.length;
+    const pct   = total ? Math.round(100 * done / total) : 0;
+
+    // Days until exam
+    const examMs  = new Date(r.examDate).getTime();
+    const todayMs = new Date().setHours(0,0,0,0);
+    const daysLeft = Math.max(0, Math.ceil((examMs - todayMs) / 86400000));
+
+    // Estimated completion
+    const remaining  = total - done;
+    const estDate    = remaining === 0 ? "Complete!"
+      : (() => {
+          const d = new Date();
+          d.setDate(d.getDate() + Math.ceil(remaining / Math.max(1, r.dailyStudyHours)));
+          return d.toLocaleDateString("en-IN", { day:"numeric", month:"short", year:"numeric" });
+        })();
+
+    // Stat cards
+    document.getElementById("statsGrid").style.display = "grid";
+    document.getElementById("statsGrid").innerHTML = `
+      <div class="stat-card"><div class="stat-value">${pct}%</div><div class="stat-label">Overall Progress</div></div>
+      <div class="stat-card"><div class="stat-value orange">${remaining}</div><div class="stat-label">Chapters Remaining</div></div>
+      <div class="stat-card"><div class="stat-value ${daysLeft <= 7 ? 'red' : ''}">${daysLeft}</div><div class="stat-label">Days Until Exam</div></div>
+      <div class="stat-card"><div class="stat-value green" style="font-size:1rem;">${estDate}</div><div class="stat-label">Est. Completion</div></div>`;
+
+    // Overall bar
+    document.getElementById("overallCard").style.display = "block";
+    document.getElementById("overallFill").style.width   = pct + "%";
+    document.getElementById("overallPct").textContent    = pct + "%";
+
+    // Subject-wise bars
+    const subMap = {};
+    chapters.forEach(item => {
+      if (!subMap[item.subjectId]) subMap[item.subjectId] = { name: item.subjectName, total: 0, done: 0 };
+      subMap[item.subjectId].total++;
+      if (item.status === "Completed") subMap[item.subjectId].done++;
+    });
+
+    let barsHtml = "";
+    Object.values(subMap).forEach(s => {
+      const sp = s.total ? Math.round(100 * s.done / s.total) : 0;
+      barsHtml += `
+        <div style="margin-bottom:14px;">
+          <div style="display:flex;justify-content:space-between;margin-bottom:4px;">
+            <span style="font-size:0.875rem;font-weight:500;color:#374151;">${s.name}</span>
+            <span style="font-size:0.75rem;color:#6b7280;">${s.done}/${s.total} chapters (${sp}%)</span>
+          </div>
+          <div class="progress-wrap"><div class="progress-fill" style="width:${sp}%;background:#3b82f6;"></div></div>
+        </div>`;
+    });
+    document.getElementById("subjectCard").style.display = "block";
+    document.getElementById("subjectBars").innerHTML     = barsHtml;
+
+    // Details table
+    const examFormatted = new Date(r.examDate).toLocaleDateString("en-IN", { day:"numeric", month:"long", year:"numeric" });
+    const rows = [
+      ["Student",           r.studentName],
+      ["Preparation Level", r.prepLevel],
+      ["Daily Study Hours", r.dailyStudyHours + " hours"],
+      ["Exam Date",         examFormatted],
+      ["Days Until Exam",   daysLeft + " day(s)"],
+      ["Total Subjects",    state.subjects.length],
+      ["Total Chapters",    total],
+      ["Completed",         done],
+      ["Remaining",         remaining],
+      ["Est. Completion",   estDate],
+    ];
+
+    document.getElementById("detailsTable").style.display = "block";
+    document.getElementById("detailsBody").innerHTML = rows.map(([k, v]) =>
+      `<tr><td style="color:#6b7280;font-weight:500;width:200px;padding:10px 14px;">${k}</td>
+           <td style="padding:10px 14px;color:#1f2937;">${v}</td></tr>`
+    ).join("");
+  }
+
+  load();
+</script>
+</body>
+</html>

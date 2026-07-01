@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Roadmap – Study Planner</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+<header>
+  <div class="brand">Study Planner <span>| 24CB430 – Software Design with UML</span></div>
+  <nav>
+    <a href="index.html">Home</a>
+    <a href="student.html">Student</a>
+    <a href="subjects.html">Subjects</a>
+    <a href="generator.html">Generate Plan</a>
+    <a href="roadmap.html">Roadmap</a>
+    <a href="progress.html">Progress</a>
+    <a href="analytics.html">Analytics</a>
+  </nav>
+</header>
+
+<main>
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:4px;">
+    <h1>Day-wise Study Roadmap</h1>
+    <a href="generator.html" style="font-size:0.85rem;color:#1a56db;text-decoration:none;margin-top:8px;">Re-generate</a>
+  </div>
+  <p class="subtitle" id="planMeta"></p>
+
+  <div id="warnNoRoadmap" class="alert alert-warn" style="display:none;">
+    No roadmap generated yet. Go to <a href="generator.html">Generate Plan</a> first.
+  </div>
+
+  <!-- Mini progress bar -->
+  <div class="progress-mini-wrap" id="progressBar" style="display:none;">
+    <div class="progress-mini-bar"><div class="progress-mini-fill" id="progressFill" style="width:0%"></div></div>
+    <span id="progressPct" style="font-size:0.875rem;font-weight:700;color:#1a56db;white-space:nowrap;">0%</span>
+    <a href="progress.html" style="font-size:0.85rem;color:#1a56db;text-decoration:none;white-space:nowrap;">Update Progress →</a>
+  </div>
+
+  <div id="roadmapContent"></div>
+</main>
+
+<footer>Study Planner — 24CB430 Software Design with UML</footer>
+<script src="js/api.js"></script>
+<script>
+  markActiveNav();
+
+  async function load() {
+    const state = await getState();
+    if (!state.roadmap) {
+      document.getElementById("warnNoRoadmap").style.display = "block";
+      return;
+    }
+
+    const r = state.roadmap;
+
+    // Meta line
+    const examFormatted = new Date(r.examDate).toLocaleDateString("en-IN", { day:"numeric", month:"long", year:"numeric" });
+    document.getElementById("planMeta").textContent =
+      (r.studentName || "") + " | Exam: " + examFormatted + " | " + r.dailyStudyHours + "h/day | " + r.prepLevel;
+
+    // Progress
+    const chapters = r.items.filter(i => !i.isRevision);
+    const done = chapters.filter(i => i.status === "Completed").length;
+    const pct  = chapters.length ? Math.round(100 * done / chapters.length) : 0;
+    document.getElementById("progressBar").style.display = "flex";
+    document.getElementById("progressFill").style.width  = pct + "%";
+    document.getElementById("progressPct").textContent   = pct + "% done";
+
+    // Group by week → dayOfWeek
+    const weekMap = {};
+    r.items.forEach(item => {
+      if (!weekMap[item.week]) weekMap[item.week] = {};
+      if (!weekMap[item.week][item.dayOfWeek]) weekMap[item.week][item.dayOfWeek] = [];
+      weekMap[item.week][item.dayOfWeek].push(item);
+    });
+
+    const weeks = Object.keys(weekMap).map(Number).sort((a,b) => a-b);
+    const totalWeeks = weeks.length;
+    let html = "";
+
+    weeks.forEach(weekNum => {
+      const dayMap = weekMap[weekNum];
+      const allItems = Object.values(dayMap).flat();
+      const isRevision = allItems.every(i => i.isRevision);
+      const days = Object.keys(dayMap).map(Number).sort((a,b) => a-b);
+
+      // Date range for this week
+      let weekRange = "";
+      if (!isRevision && r.startDate) {
+        weekRange = getDateLabel(r.startDate, weekNum, 1) + " – " + getDateLabel(r.startDate, weekNum, 7);
+      }
+
+      html += `<div style="margin-bottom:20px;border:1px solid ${isRevision ? '#93c5fd' : '#e5e7eb'};border-radius:6px;overflow:hidden;">`;
+
+      // Week header
+      html += `<div class="week-header ${isRevision ? 'revision' : ''}">
+        <span>${isRevision ? 'Week ' + weekNum + ' — Revision' : 'Week ' + weekNum + (weekNum === totalWeeks && !isRevision ? ' (Final)' : '')}</span>
+        ${weekRange ? '<span class="week-dates">' + weekRange + '</span>' : ''}
+      </div>`;
+
+      if (isRevision) {
+        html += '<div style="padding:14px 16px;">';
+        allItems.forEach(item => {
+          html += `<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:0.875rem;color:#1d4ed8;">
+            <span>▸</span><span>${item.subjectName}</span>
+          </div>`;
+        });
+        html += '</div>';
+      } else {
+        html += `<table><thead><tr>
+          <th style="width:50px;">Day</th>
+          <th style="width:90px;">Date</th>
+          <th>Subject</th>
+          <th>Chapter(s)</th>
+          <th style="width:90px;">Status</th>
+        </tr></thead><tbody>`;
+
+        days.forEach(dayNum => {
+          const items = dayMap[dayNum];
+          const isWeekend = dayNum >= 6;
+          const allDone = items.every(i => i.status === "Completed");
+          const dateLabel = r.startDate ? getDateLabel(r.startDate, weekNum, dayNum) : "";
+
+          items.forEach((item, idx) => {
+            const rowClass = isWeekend ? 'weekend-row' : '';
+            const dayBadgeClass = isWeekend ? 'day-weekend' : 'day-weekday';
+            html += `<tr class="${rowClass}">
+              <td>${idx === 0 ? '<span class="day-badge ' + dayBadgeClass + '">' + (DAY_SHORT[dayNum] || '') + '</span>' : ''}</td>
+              <td style="font-size:0.8rem;color:#6b7280;">${idx === 0 ? dateLabel + '<br><span style="color:#9ca3af;">' + (DAY_FULL[dayNum] || '') + '</span>' : ''}</td>
+              <td><strong>${item.subjectName}</strong></td>
+              <td>Chapter ${item.chapterNumber}</td>
+              <td><span class="badge ${item.status === 'Completed' ? 'badge-completed' : 'badge-pending'}">${item.status}</span></td>
+            </tr>`;
+          });
+        });
+        html += '</tbody></table>';
+      }
+      html += '</div>';
+    });
+
+    document.getElementById("roadmapContent").innerHTML = html;
+    html += `<div style="margin-top:16px;"><a href="progress.html" class="btn btn-primary">Track Progress →</a></div>`;
+    document.getElementById("roadmapContent").innerHTML = html;
+  }
+
+  load();
+</script>
+</body>
+</html>

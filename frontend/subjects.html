@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Subjects – Study Planner</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+<header>
+  <div class="brand">Study Planner <span>| 24CB430 – Software Design with UML</span></div>
+  <nav>
+    <a href="index.html">Home</a>
+    <a href="student.html">Student</a>
+    <a href="subjects.html">Subjects</a>
+    <a href="generator.html">Generate Plan</a>
+    <a href="roadmap.html">Roadmap</a>
+    <a href="progress.html">Progress</a>
+    <a href="analytics.html">Analytics</a>
+  </nav>
+</header>
+
+<main>
+  <h1>Subject Management</h1>
+  <p class="subtitle">Add all subjects you need to study for the exam.</p>
+
+  <div class="card" style="max-width:600px;">
+    <h2>Add Subject</h2>
+    <div class="form-row">
+      <div class="form-group">
+        <label for="subName">Subject Name *</label>
+        <input type="text" id="subName" placeholder="e.g. DBMS" />
+      </div>
+      <div class="form-group" style="flex:0 0 120px;">
+        <label for="subChapters">Total Chapters *</label>
+        <input type="number" id="subChapters" min="1" max="50" placeholder="e.g. 5" />
+      </div>
+      <div class="form-group" style="flex:0 0 auto; align-self:flex-end;">
+        <button class="btn btn-primary" onclick="doAdd()">Add</button>
+      </div>
+    </div>
+    <div id="addMsg"></div>
+  </div>
+
+  <div class="table-wrapper">
+    <div class="table-header" id="tableHeader">Added Subjects (0)</div>
+    <div id="subjectTable">
+      <p style="padding:20px;text-align:center;color:#9ca3af;font-size:0.875rem;">No subjects added yet.</p>
+    </div>
+  </div>
+
+  <div id="continueBtn" style="display:none;">
+    <a href="generator.html" class="btn btn-primary">Continue to Generate Plan →</a>
+  </div>
+</main>
+
+<footer>Study Planner — 24CB430 Software Design with UML</footer>
+<script src="js/api.js"></script>
+<script>
+  markActiveNav();
+
+  async function load() {
+    const state = await getState();
+    renderSubjects(state.subjects || []);
+  }
+
+  function renderSubjects(subjects) {
+    document.getElementById("tableHeader").textContent = "Added Subjects (" + subjects.length + ")";
+    document.getElementById("continueBtn").style.display = subjects.length > 0 ? "block" : "none";
+
+    if (subjects.length === 0) {
+      document.getElementById("subjectTable").innerHTML =
+        '<p style="padding:20px;text-align:center;color:#9ca3af;font-size:0.875rem;">No subjects added yet.</p>';
+      return;
+    }
+
+    let html = '<table><thead><tr><th>#</th><th>Subject</th><th>Chapters</th><th></th></tr></thead><tbody>';
+    subjects.forEach((s, i) => {
+      html += `<tr>
+        <td style="color:#9ca3af;">${i+1}</td>
+        <td><strong>${s.name}</strong></td>
+        <td>${s.totalChapters}</td>
+        <td style="text-align:right;"><button class="btn btn-danger" onclick="doRemove('${s.id}')">Remove</button></td>
+      </tr>`;
+    });
+    html += '</tbody></table>';
+    document.getElementById("subjectTable").innerHTML = html;
+  }
+
+  async function doAdd() {
+    const name  = document.getElementById("subName").value.trim();
+    const chaps = parseInt(document.getElementById("subChapters").value, 10);
+    const msg   = document.getElementById("addMsg");
+
+    if (!name)            { msg.innerHTML = '<p class="error-text">Subject name is required.</p>'; return; }
+    if (isNaN(chaps) || chaps < 1 || chaps > 50) {
+      msg.innerHTML = '<p class="error-text">Chapters must be between 1 and 50.</p>'; return;
+    }
+    msg.innerHTML = "";
+
+    const res = await addSubject(name, chaps);
+    if (!res.ok) { msg.innerHTML = '<p class="error-text">A subject with this name already exists.</p>'; return; }
+
+    document.getElementById("subName").value = "";
+    document.getElementById("subChapters").value = "";
+    load();
+  }
+
+  async function doRemove(id) {
+    await removeSubject(id);
+    load();
+  }
+
+  load();
+</script>
+</body>
+</html>

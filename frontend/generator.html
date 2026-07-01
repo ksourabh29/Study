@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Generate Plan – Study Planner</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+<header>
+  <div class="brand">Study Planner <span>| 24CB430 – Software Design with UML</span></div>
+  <nav>
+    <a href="index.html">Home</a>
+    <a href="student.html">Student</a>
+    <a href="subjects.html">Subjects</a>
+    <a href="generator.html">Generate Plan</a>
+    <a href="roadmap.html">Roadmap</a>
+    <a href="progress.html">Progress</a>
+    <a href="analytics.html">Analytics</a>
+  </nav>
+</header>
+
+<main>
+  <h1>Generate Study Plan</h1>
+  <p class="subtitle">Enter exam details — the system auto-generates your day-wise roadmap.</p>
+
+  <div id="warnStudent" class="alert alert-warn" style="display:none;">
+    Please fill in your <a href="student.html">Student Information</a> first.
+  </div>
+  <div id="warnSubjects" class="alert alert-warn" style="display:none;">
+    Please add at least one subject on the <a href="subjects.html">Subjects</a> page.
+  </div>
+
+  <div id="formArea" style="display:none;">
+    <div style="display:flex;gap:20px;flex-wrap:wrap;align-items:flex-start;">
+      <div class="card" style="flex:1;min-width:280px;max-width:460px;">
+        <form id="genForm">
+          <div class="form-group">
+            <label for="examDate">Exam Date *</label>
+            <input type="date" id="examDate" required />
+          </div>
+
+          <div class="form-group">
+            <label for="hours">Daily Study Hours *</label>
+            <input type="number" id="hours" min="0.5" max="16" step="0.5" value="3" required />
+            <p class="hint">Between 0.5 and 16 hours per day</p>
+          </div>
+
+          <div class="form-group">
+            <label>Preparation Level *</label>
+            <div class="radio-group">
+              <label class="radio-option">
+                <input type="radio" name="prep" value="Beginner" />
+                <div>
+                  <div class="radio-label">Beginner</div>
+                  <div class="radio-hint">2 revision weeks at the end</div>
+                </div>
+              </label>
+              <label class="radio-option">
+                <input type="radio" name="prep" value="Intermediate" checked />
+                <div>
+                  <div class="radio-label">Intermediate</div>
+                  <div class="radio-hint">1 revision week — balanced schedule</div>
+                </div>
+              </label>
+              <label class="radio-option">
+                <input type="radio" name="prep" value="Advanced" />
+                <div>
+                  <div class="radio-label">Advanced</div>
+                  <div class="radio-hint">Focus on content, no dedicated revision</div>
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <div id="genMsg"></div>
+          <button type="submit" class="btn btn-primary" style="width:100%;margin-top:4px;">Generate Roadmap</button>
+        </form>
+      </div>
+
+      <!-- Subject summary -->
+      <div class="card" style="flex:1;min-width:220px;max-width:340px;background:#eff6ff;">
+        <h2 style="color:#1a56db;">Subjects to Plan</h2>
+        <div id="subjectSummary"></div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer>Study Planner — 24CB430 Software Design with UML</footer>
+<script src="js/api.js"></script>
+<script>
+  markActiveNav();
+
+  // Set default exam date 30 days from today
+  const d = new Date();
+  d.setDate(d.getDate() + 30);
+  document.getElementById("examDate").value = d.toISOString().split("T")[0];
+
+  async function load() {
+    const state = await getState();
+    const hasStudent  = !!state.student;
+    const hasSubjects = state.subjects && state.subjects.length > 0;
+
+    document.getElementById("warnStudent").style.display  = hasStudent ? "none" : "block";
+    document.getElementById("warnSubjects").style.display = hasSubjects ? "none" : "block";
+    document.getElementById("formArea").style.display     = (hasStudent && hasSubjects) ? "block" : "none";
+
+    if (hasSubjects) {
+      let html = '<ul style="list-style:disc;padding-left:16px;font-size:0.875rem;line-height:2;">';
+      state.subjects.forEach(s => {
+        html += `<li>${s.name} — ${s.totalChapters} chapter(s)</li>`;
+      });
+      html += '</ul>';
+      document.getElementById("subjectSummary").innerHTML = html;
+    }
+
+    if (state.roadmap && state.roadmap.prepLevel) {
+      document.querySelectorAll("input[name='prep']").forEach(r => {
+        r.checked = r.value === state.roadmap.prepLevel;
+      });
+    }
+  }
+
+  document.getElementById("genForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const msg       = document.getElementById("genMsg");
+    const examDate  = document.getElementById("examDate").value;
+    const hours     = parseFloat(document.getElementById("hours").value);
+    const prepLevel = document.querySelector("input[name='prep']:checked")?.value;
+
+    if (!examDate) { msg.innerHTML = '<p class="error-text">Please enter exam date.</p>'; return; }
+    if (new Date(examDate) <= new Date()) { msg.innerHTML = '<p class="error-text">Exam date must be in the future.</p>'; return; }
+    if (isNaN(hours) || hours < 0.5 || hours > 16) { msg.innerHTML = '<p class="error-text">Daily hours must be 0.5–16.</p>'; return; }
+
+    msg.innerHTML = '<p style="color:#6b7280;font-size:0.85rem;">Generating...</p>';
+    const res = await generateRoadmap(examDate, hours, prepLevel);
+    if (res.ok) {
+      msg.innerHTML = '<p class="success-text">Roadmap generated! Redirecting...</p>';
+      setTimeout(() => location.href = "roadmap.html", 700);
+    } else {
+      msg.innerHTML = '<p class="error-text">' + (res.error || "Error generating roadmap.") + '</p>';
+    }
+  });
+
+  load();
+</script>
+</body>
+</html>

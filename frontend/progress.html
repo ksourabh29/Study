@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Progress – Study Planner</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+<header>
+  <div class="brand">Study Planner <span>| 24CB430 – Software Design with UML</span></div>
+  <nav>
+    <a href="index.html">Home</a>
+    <a href="student.html">Student</a>
+    <a href="subjects.html">Subjects</a>
+    <a href="generator.html">Generate Plan</a>
+    <a href="roadmap.html">Roadmap</a>
+    <a href="progress.html">Progress</a>
+    <a href="analytics.html">Analytics</a>
+  </nav>
+</header>
+
+<main>
+  <h1>Progress Tracker</h1>
+  <p class="subtitle">Mark chapters as Completed or Pending day by day.</p>
+
+  <div id="warnNoRoadmap" class="alert alert-warn" style="display:none;">
+    No roadmap generated yet. Go to <a href="generator.html">Generate Plan</a> first.
+  </div>
+
+  <!-- Overall progress bar -->
+  <div class="card" id="overallCard" style="display:none;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+      <span style="font-size:0.875rem;font-weight:500;color:#374151;">Overall Progress</span>
+      <span id="pctLabel" style="font-size:0.875rem;font-weight:700;color:#1a56db;">0%</span>
+    </div>
+    <div class="progress-wrap"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
+    <p id="progressCount" style="font-size:0.75rem;color:#9ca3af;margin-top:4px;"></p>
+  </div>
+
+  <div id="progressContent"></div>
+</main>
+
+<footer>Study Planner — 24CB430 Software Design with UML</footer>
+<script src="js/api.js"></script>
+<script>
+  markActiveNav();
+
+  async function load() {
+    const state = await getState();
+    if (!state.roadmap) {
+      document.getElementById("warnNoRoadmap").style.display = "block";
+      return;
+    }
+
+    const r = state.roadmap;
+    const chapters = r.items.filter(i => !i.isRevision);
+    const revisions = r.items.filter(i => i.isRevision);
+    const done = chapters.filter(i => i.status === "Completed").length;
+    const pct  = chapters.length ? Math.round(100 * done / chapters.length) : 0;
+
+    document.getElementById("overallCard").style.display = "block";
+    document.getElementById("progressFill").style.width  = pct + "%";
+    document.getElementById("pctLabel").textContent      = pct + "%";
+    document.getElementById("progressCount").textContent = done + " of " + chapters.length + " chapters completed";
+
+    // Group by week → dayOfWeek
+    const weekMap = {};
+    chapters.forEach(item => {
+      if (!weekMap[item.week]) weekMap[item.week] = {};
+      if (!weekMap[item.week][item.dayOfWeek]) weekMap[item.week][item.dayOfWeek] = [];
+      weekMap[item.week][item.dayOfWeek].push(item);
+    });
+
+    const weeks = Object.keys(weekMap).map(Number).sort((a,b) => a-b);
+    let html = "";
+
+    weeks.forEach(weekNum => {
+      const dayMap = weekMap[weekNum];
+      const allItems = Object.values(dayMap).flat();
+      const wDone = allItems.filter(i => i.status === "Completed").length;
+      const wPct  = allItems.length ? Math.round(100 * wDone / allItems.length) : 0;
+      const days  = Object.keys(dayMap).map(Number).sort((a,b) => a-b);
+
+      html += `<div class="table-wrapper" style="margin-bottom:16px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;background:#f9fafb;border-bottom:1px solid #e5e7eb;">
+          <span style="font-weight:600;font-size:0.875rem;color:#374151;">Week ${weekNum}</span>
+          <span style="font-size:0.75rem;color:#9ca3af;">${wDone}/${allItems.length} chapters · ${wPct}%</span>
+        </div>
+        <table><thead><tr>
+          <th style="width:50px;">Day</th>
+          <th style="width:90px;">Date</th>
+          <th>Subject</th>
+          <th>Chapter</th>
+          <th style="width:90px;">Status</th>
+          <th style="width:120px;text-align:right;"></th>
+        </tr></thead><tbody>`;
+
+      days.forEach(dayNum => {
+        const items  = dayMap[dayNum];
+        const isWeekend = dayNum >= 6;
+        const dayBadgeClass = isWeekend ? 'day-weekend' : 'day-weekday';
+        const dateLabel = r.startDate ? getDateLabel(r.startDate, weekNum, dayNum) : "";
+
+        items.forEach((item, idx) => {
+          const rowClass = isWeekend ? 'weekend-row' : '';
+          const isComplete = item.status === "Completed";
+          html += `<tr class="${rowClass}">
+            <td>${idx === 0 ? '<span class="day-badge ' + dayBadgeClass + '">' + (DAY_SHORT[dayNum] || '') + '</span>' : ''}</td>
+            <td style="font-size:0.75rem;color:#9ca3af;">${idx === 0 ? dateLabel : ''}</td>
+            <td>${item.subjectName}</td>
+            <td>Chapter ${item.chapterNumber}</td>
+            <td><span class="badge ${isComplete ? 'badge-completed' : 'badge-pending'}">${item.status}</span></td>
+            <td style="text-align:right;">
+              ${isComplete
+                ? `<button class="btn btn-secondary" style="font-size:0.75rem;padding:3px 10px;" onclick="toggle(${item.week},${item.dayOfWeek},'${item.subjectId}',${item.chapterNumber},'Pending')">Undo</button>`
+                : `<button class="btn btn-primary" style="font-size:0.75rem;padding:3px 10px;" onclick="toggle(${item.week},${item.dayOfWeek},'${item.subjectId}',${item.chapterNumber},'Completed')">Mark Done</button>`
+              }
+            </td>
+          </tr>`;
+        });
+      });
+
+      html += '</tbody></table></div>';
+    });
+
+    // Revision weeks
+    if (revisions.length > 0) {
+      html += `<div class="card" style="background:#eff6ff;border-color:#bfdbfe;">
+        <h2 style="color:#1d4ed8;">Revision Weeks</h2>
+        <ul style="list-style:disc;padding-left:16px;font-size:0.875rem;line-height:2;color:#1d4ed8;">`;
+      revisions.forEach(item => {
+        html += `<li>Week ${item.week} — ${item.subjectName}</li>`;
+      });
+      html += '</ul></div>';
+    }
+
+    document.getElementById("progressContent").innerHTML = html;
+  }
+
+  async function toggle(week, dayOfWeek, subjectId, chapterNumber, status) {
+    await updateProgress(week, dayOfWeek, subjectId, chapterNumber, status);
+    load();
+  }
+
+  load();
+</script>
+</body>
+</html>

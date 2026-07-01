@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Study Planner</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+<header>
+  <div class="brand">Study Planner <span>| 24CB430 – Software Design with UML</span></div>
+  <nav>
+    <a href="index.html">Home</a>
+    <a href="student.html">Student</a>
+    <a href="subjects.html">Subjects</a>
+    <a href="generator.html">Generate Plan</a>
+    <a href="roadmap.html">Roadmap</a>
+    <a href="progress.html">Progress</a>
+    <a href="analytics.html">Analytics</a>
+  </nav>
+</header>
+
+<main>
+  <div class="card" style="text-align:center; padding: 32px;">
+    <h1 style="font-size:1.8rem;">Welcome to Study Planner</h1>
+    <p class="subtitle" style="margin-top:8px;">
+      Automatically generates a personalized day-wise study roadmap based on your subjects and exam date.
+    </p>
+  </div>
+
+  <!-- Status summary -->
+  <div class="summary-grid" id="summaryGrid">
+    <div class="summary-card">
+      <div class="s-title">Student</div>
+      <div class="s-val" id="sumStudent"><span class="s-empty">Not set</span></div>
+    </div>
+    <div class="summary-card">
+      <div class="s-title">Subjects</div>
+      <div class="s-val" id="sumSubjects"><span class="s-empty">No subjects added</span></div>
+    </div>
+    <div class="summary-card">
+      <div class="s-title">Roadmap</div>
+      <div class="s-val" id="sumRoadmap"><span class="s-empty">Not generated</span></div>
+    </div>
+  </div>
+
+  <!-- How to use -->
+  <div class="card">
+    <h2>How to use Study Planner</h2>
+    <ol class="steps">
+      <li><span class="step-num">1</span><div class="step-body"><a href="student.html">Enter Student Information</a><div class="step-desc">Your name and semester</div></div></li>
+      <li><span class="step-num">2</span><div class="step-body"><a href="subjects.html">Add Your Subjects</a><div class="step-desc">Subject name and total chapters</div></div></li>
+      <li><span class="step-num">3</span><div class="step-body"><a href="generator.html">Generate Roadmap</a><div class="step-desc">Set exam date, daily hours, and preparation level</div></div></li>
+      <li><span class="step-num">4</span><div class="step-body"><a href="roadmap.html">View Day-wise Roadmap</a><div class="step-desc">See exactly which chapter to study on which day</div></div></li>
+      <li><span class="step-num">5</span><div class="step-body"><a href="progress.html">Track Progress</a><div class="step-desc">Mark chapters as completed</div></div></li>
+      <li><span class="step-num">6</span><div class="step-body"><a href="analytics.html">View Analytics</a><div class="step-desc">Overall and subject-wise progress</div></div></li>
+    </ol>
+  </div>
+
+  <div style="text-align:right;">
+    <button class="btn btn-danger" id="btnReset" style="display:none;" onclick="doReset()">Reset All Data</button>
+  </div>
+</main>
+
+<footer>Study Planner — 24CB430 Software Design with UML | UML Mini Project</footer>
+
+<script src="js/api.js"></script>
+<script>
+  markActiveNav();
+
+  async function load() {
+    const state = await getState();
+
+    if (state.student) {
+      document.getElementById("sumStudent").innerHTML =
+        "<strong>" + state.student.name + "</strong> &nbsp;Sem " + state.student.semester;
+      document.getElementById("btnReset").style.display = "inline-block";
+    }
+
+    if (state.subjects && state.subjects.length > 0) {
+      document.getElementById("sumSubjects").textContent =
+        state.subjects.length + " subject(s) added";
+    }
+
+    if (state.roadmap) {
+      document.getElementById("sumRoadmap").innerHTML =
+        "<span style='color:#16a34a;font-weight:600;'>Generated</span>";
+    }
+  }
+
+  async function doReset() {
+    if (!confirm("Reset all data? This cannot be undone.")) return;
+    await resetAll();
+    location.reload();
+  }
+
+  load();
+</script>
+</body>
+</html>

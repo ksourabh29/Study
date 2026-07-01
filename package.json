@@ -1,0 +1,8 @@
+{
+  "name": "@workspace/study-planner",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "mkdir -p out && javac -d out backend/*.java && java -cp out StudyPlannerServer"
+  }
+}
